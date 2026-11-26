@@ -1,0 +1,41 @@
+name: Deploy CFnew Worker to Cloudflare
+
+# 触发方式：
+# 1) workflow_dispatch：Actions 页手动部署（立即验证或紧急更新）
+# 2) workflow_run：Upstream Sync 成功后自动部署（GITHUB_TOKEN 的 push 不递归触发 on:push，故用 workflow_run）
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Upstream Sync"]
+    types: [completed]
+    branches: [core-only]
+
+concurrency:
+  group: deploy-cf-huamian
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库最新代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 部署到 Cloudflare Workers
+        run: node scripts/deploy-cfnew.js
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          UUID: ${{ secrets.UUID }}
+          # 非敏感标识符，明文配置
+          CF_ACCOUNT_ID: 15eef650d1a6613242314183db199b3e
+          WORKER_NAME: cf-huamian
+          CF_CFNEW_KV_NS: 69e562f49a6a4710903215e87ba48ba7
