@@ -1,0 +1,44 @@
+name: Upstream Sync
+
+permissions:
+  contents: write
+
+on:
+  schedule:
+    - cron: "0 0 * * *" # 每天 UTC 0:00 从上游同步
+  workflow_dispatch:
+
+jobs:
+  sync_latest_from_upstream:
+    name: Sync latest commits from upstream repo
+    runs-on: ubuntu-latest
+    if: ${{ github.event.repository.fork }}
+
+    steps:
+      - name: Checkout target repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: core-only
+
+      - name: Sync upstream changes
+        run: |
+          git config user.name "GH Action - Upstream Sync"
+          git config user.email "action@github.com"
+
+          git remote add upstream https://github.com/byJoey/cfnew.git
+          git fetch upstream core-only
+
+          if git diff --quiet HEAD upstream/core-only; then
+            # 内容与上游一致，直接对齐，清理分叉多余的 merge commit
+            git reset --hard upstream/core-only
+            git push --force-with-lease origin core-only
+          else
+            # 有本地修改时走合并，不覆盖本地改动
+            if ! git pull --no-rebase upstream core-only; then
+              echo "[Error] 合并上游变更产生冲突，自动同步已暂停，请手动 Sync Fork 并解决冲突。"
+              echo "[Error] Merge conflict detected while syncing upstream. Please sync your fork manually."
+              exit 1
+            fi
+            git push origin core-only
+          fi
